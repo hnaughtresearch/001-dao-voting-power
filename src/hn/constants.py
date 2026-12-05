@@ -24,11 +24,19 @@ SIG = {
     "ProposalExecuted": "ProposalExecuted(uint256)",
     "ProposalCanceled": "ProposalCanceled(uint256)",
     "ProposalQueued": "ProposalQueued(uint256,uint256)",
+    # Agora governors (Optimism): proposal types and voting modules. Confirmed with `hn inspect`.
+    "ProposalCreatedTyped": "ProposalCreated(uint256,address,address[],uint256[],string[],bytes[],uint256,uint256,string,uint8)",
+    "ProposalCreatedModule": "ProposalCreated(uint256,address,address,bytes,uint256,uint256,string)",
+    "ProposalCreatedModuleTyped": "ProposalCreated(uint256,address,address,bytes,uint256,uint256,string,uint8)",
 }
 TOPIC = {name: _topic(sig) for name, sig in SIG.items()}
 TOPIC_TO_NAME = {v: k for k, v in TOPIC.items()}
 VOTE_TOPICS = [TOPIC["VoteCast"], TOPIC["VoteCastWithParams"], TOPIC["VoteCastAlpha"]]
 ALL_TOPICS = list(TOPIC.values())
+CREATED_NAMES = ("ProposalCreated", "ProposalCreatedTyped", "ProposalCreatedModule", "ProposalCreatedModuleTyped")
+CREATED_TOPICS = [TOPIC[n] for n in CREATED_NAMES]
+# Topics added after the first chain scans (Amendment 4); scanned as a supplement where missing.
+EXTRA_TOPICS = [TOPIC[n] for n in CREATED_NAMES[1:]]
 
 # Proposal states: identical enum order in Bravo and OZ Governor.
 STATE = {0: "Pending", 1: "Active", 2: "Canceled", 3: "Defeated", 4: "Succeeded",

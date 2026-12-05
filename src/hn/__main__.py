@@ -38,6 +38,10 @@ def main() -> None:
     ap.add_argument("--chains", nargs="*", help="subset of chains from config.yaml")
     ap.add_argument("--dao", nargs="*", help="collect: only these dao_ids (chain:token)")
     ap.add_argument("--addr", nargs="*", help="inspect: contract addresses (one chain via --chains)")
+    ap.add_argument("--source", choices=["hypersync", "rpc"], default="hypersync",
+                    help="inspect: read logs via HyperSync (default) or the chain's RPC")
+    ap.add_argument("--from-block", type=int, default=None,
+                    help="inspect: first block (default: earliest known log of the contract)")
     a = ap.parse_args()
     cfg = load_cfg()
     chains = a.chains or list(cfg["chains"])
@@ -57,7 +61,8 @@ def main() -> None:
         collect.run(cfg, make_rpcs(cfg, chains), a.dao)
     elif a.step == "inspect":
         from . import hs
-        hs.inspect(cfg, chains[0], a.addr or [])
+        rpc = make_rpcs(cfg, chains[:1])[chains[0]] if a.source == "rpc" else None
+        hs.inspect(cfg, chains[0], a.addr or [], a.source, rpc, a.from_block)
     elif a.step == "validate":
         from . import validate
         validate.run(cfg)

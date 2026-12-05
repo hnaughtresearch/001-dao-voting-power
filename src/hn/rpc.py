@@ -65,7 +65,7 @@ class Rpc:
         tag = hex(block) if isinstance(block, int) else block
         return self.call("eth_call", [{"to": to, "data": data}, tag])
 
-    def get_logs(self, address: str, topics0: list[str], start: int, end: int,
+    def get_logs(self, address: str, topics0: list[str] | None, start: int, end: int,
                  chunk: int = 50_000) -> Iterator[tuple[int, int, list[dict]]]:
         """Yield (from_block, to_block, logs) chunks, halving the range on provider limits."""
         cur = start
@@ -73,8 +73,10 @@ class Rpc:
         while cur <= end:
             hi = min(end, cur + size - 1)
             try:
-                logs = self.call("eth_getLogs", [{"address": address, "fromBlock": hex(cur),
-                                                  "toBlock": hex(hi), "topics": [topics0]}])
+                flt = {"address": address, "fromBlock": hex(cur), "toBlock": hex(hi)}
+                if topics0:
+                    flt["topics"] = [topics0]
+                logs = self.call("eth_getLogs", [flt])
             except RpcError as e:
                 msg = str(e).lower()
                 if size > 1 and any(s in msg for s in _RANGE_ERRORS):

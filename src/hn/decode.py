@@ -37,6 +37,8 @@ def decode_log(log: dict) -> dict | None:
     except Exception:
         topics = log["topics"]
         name = TOPIC_TO_NAME.get(topics[0].lower()) if topics else "Unknown"
+        if name and name.startswith("ProposalCreated"):
+            name = "ProposalCreated"
         return {"event": f"{name}_unparsed", "governor": log["address"].lower(),
                 "block": int(log["blockNumber"], 16), "tx": log["transactionHash"],
                 "log_index": int(log["logIndex"], 16)}
@@ -55,11 +57,23 @@ def _decode(log: dict) -> dict | None:
         "tx": log["transactionHash"],
         "log_index": int(log["logIndex"], 16),
     }
-    if name == "ProposalCreated":
-        v = _safe_decode(["uint256", "address", "address[]", "uint256[]", "string[]", "bytes[]",
-                          "uint256", "uint256", "string"], data)
-        base.update(proposal_id=str(v[0]), proposer=v[1].lower(), n_actions=len(v[2]),
-                    start_block=v[6], end_block=v[7], description=v[8])
+    if name.startswith("ProposalCreated"):
+        typed = name.endswith("Typed")
+        base["event"] = "ProposalCreated"            # one event downstream; the variant is a field
+        if "Module" in name:
+            v = _safe_decode(["uint256", "address", "address", "bytes", "uint256", "uint256", "string"]
+                             + (["uint8"] if typed else []), data)
+            base.update(proposal_id=str(v[0]), proposer=v[1].lower(), n_actions=None,
+                        start_block=v[4], end_block=v[5], description=v[6],
+                        variant="module", voting_module=v[2].lower(),
+                        proposal_type=int(v[7]) if typed else None)
+        else:
+            v = _safe_decode(["uint256", "address", "address[]", "uint256[]", "string[]", "bytes[]",
+                              "uint256", "uint256", "string"] + (["uint8"] if typed else []), data)
+            base.update(proposal_id=str(v[0]), proposer=v[1].lower(), n_actions=len(v[2]),
+                        start_block=v[6], end_block=v[7], description=v[8],
+                        variant="standard", voting_module=None,
+                        proposal_type=int(v[9]) if typed else None)
     elif name in ("VoteCast", "VoteCastWithParams"):
         types = ["uint256", "uint8", "uint256", "string"] + (["bytes"] if name == "VoteCastWithParams" else [])
         v = _safe_decode(types, data)

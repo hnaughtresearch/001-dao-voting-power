@@ -454,3 +454,23 @@ Registered after Gate B diagnostics and **before any concentration or outcome-se
 4. **Gitcoin binding exception implemented.** Proposals created after the block of the `ProposalExecuted` event of proposal 570728…7554 (treasury moved to a Safe multisig, executed 2026-04-23) are excluded (`config/binding_exceptions.csv`).
 5. **Nouns proposal states 8–10** (Vetoed, ObjectionPeriod, Updatable) are not decided states.
 6. **Optimism module proposals** are created through a different `ProposalCreated` event. Their signature is confirmed with `hn inspect` before they are added to the scan.
+
+## Amendment 4 — Agora proposal variants: complete Optimism coverage (2026-11-22)
+
+Registered before any concentration or outcome-sensitivity measure was computed. Purpose: completeness.
+
+1. **Finding.** `hn inspect` on the Optimism governor (0xcdf2…2b10) over its full history returned 1,160,033 logs of 17 event types. All signatures were identified. Proposals are created through four `ProposalCreated` variants:
+   - standard: 26
+   - standard with proposal type (`…,string,uint8`): 76
+   - voting module (`…,address votingModule,bytes proposalData,…`): 14
+   - voting module with proposal type: 74
+
+   The first scans captured only the standard variant, so 164 of 190 Optimism proposals, and their votes, were missing.
+2. **Scan supplement.** The three variants are added to the scanned topics. For chains already scanned, a supplement covers exactly the same block range `[0, scan_height)` (`events_extra/`, `manifest_extra.json` with file hashes). It is a free HyperSync query. A governor's vote data counts as verified only if both the main scan and the supplement cover the full range without gaps.
+3. **Module proposals** (approval and optimistic voting) are decided by the module's own success rule. Their votes are kept for concentration measures (H1, H3, H4) when the contract tallies match the log sums. They are not used to fit the outcome rule and are excluded from outcome sensitivity (H2). Each proposal carries `variant`, `voting_module`, `proposal_type` and `outcome_class`.
+4. **Proposal types.** Typed standard proposals pass when two conditions hold:
+   - quorum is met, using the quorum getter fitted as in Amendment 3;
+   - `forVotes × 10000 / (forVotes + againstVotes) ≥ approvalThreshold` of the proposal type, with integer division.
+
+   The threshold is read from the governor's proposal-types configurator. Untyped proposals use simple majority. The rule must reproduce every decided standard proposal, as in Amendment 3. If a type's configuration cannot be read, the governor is not outcome-verified.
+5. `ProposalDeadlineUpdated` (49 events) changes voting deadlines only. It does not affect weights, tallies or the stored outcome, so it is not used.

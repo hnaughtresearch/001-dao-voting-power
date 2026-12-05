@@ -21,22 +21,29 @@ from .views import voting_token, family
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def raw_sources(chain: str) -> list[str]:
+    """Raw page folders of a chain: the main scan plus the Amendment-4 supplement, if present."""
+    return [n for n in ("events", "events_extra") if (chain_dir(chain) / n).is_dir()]
+
+
 def iter_raw(chain: str):
-    """Yield raw log dicts for a chain, in block order."""
-    for p in sorted((chain_dir(chain) / "events").glob("part-*.jsonl.gz")):
-        with gzip.open(p, "rt") as fh:
-            for line in fh:
-                yield json.loads(line)
+    """Yield raw log dicts for a chain: main scan pages, then supplement pages (block order within each)."""
+    for src in raw_sources(chain):
+        for p in sorted((chain_dir(chain) / src).glob("part-*.jsonl.gz")):
+            with gzip.open(p, "rt") as fh:
+                for line in fh:
+                    yield json.loads(line)
 
 
 def proposal_block_ts(chain: str) -> dict[int, int]:
-    p = chain_dir(chain) / "proposal_blocks.jsonl.gz"
     out = {}
-    if p.exists():
-        with gzip.open(p, "rt") as fh:
-            for line in fh:
-                r = json.loads(line)
-                out[r["block"]] = r["timestamp"]
+    for name in ("proposal_blocks.jsonl.gz", "proposal_blocks_extra.jsonl.gz"):
+        p = chain_dir(chain) / name
+        if p.exists():
+            with gzip.open(p, "rt") as fh:
+                for line in fh:
+                    r = json.loads(line)
+                    out[r["block"]] = r["timestamp"]
     return out
 
 
@@ -71,7 +78,7 @@ def summarise_chain(chain: str, cutoff_ts: int, rpc: Rpc | None) -> pd.DataFrame
             continue
         a = lg["address"].lower()
         try:
-            if name == "ProposalCreated":
+            if name.startswith("ProposalCreated"):
                 pid = _word0_or_topic1(lg)
                 b = int(lg["blockNumber"], 16)
                 t = ts.get(b)

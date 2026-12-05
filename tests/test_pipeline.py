@@ -256,3 +256,69 @@ def test_outcome_rule_prefers_documented_getter_and_flags_ambiguity():
         "oz", "support=against,for&quorum=for&success=majority",
         [("1", "Executed")], {"1": {"quorum(snapshot)": 40}}, tallies)
     assert status == "ambiguous"                                # both majority rules fit one proposal
+
+
+def test_inspect_rpc_counts_without_topic_filter():
+    from hn import hs
+
+    class FakeRpc:
+        def __init__(self):
+            self.filters = []
+
+        def block_number(self):
+            return 10
+
+        def get_logs(self, addr, topics0, start, end, chunk):
+            assert topics0 is None and start == 3
+            yield 3, 10, [{"topics": ["0xaa"]}, {"topics": ["0xaa"]}, {"topics": ["0xbb"]}]
+
+    c = hs._inspect_rpc(FakeRpc(), "0xgov", 3)
+    assert c["0xaa"] == 2 and c["0xbb"] == 1
+
+
+# --- Amendment 4: Agora proposal variants ----------------------------------------
+def test_decode_agora_variants():
+    mod = "0x" + "99" * 20
+    d = encode(["uint256", "address", "address[]", "uint256[]", "string[]", "bytes[]",
+                "uint256", "uint256", "string", "uint8"], [5, VOTER, [VOTER], [0], [""], [b""], 10, 20, "t", 3])
+    r = decode_log(_log(TOPIC["ProposalCreatedTyped"], d))
+    assert r["event"] == "ProposalCreated" and r["variant"] == "standard" and r["proposal_type"] == 3
+    d = encode(["uint256", "address", "address", "bytes", "uint256", "uint256", "string", "uint8"],
+               [6, VOTER, mod, b"\x01", 11, 21, "m", 2])
+    r = decode_log(_log(TOPIC["ProposalCreatedModuleTyped"], d))
+    assert (r["variant"], r["voting_module"], r["proposal_type"], r["end_block"]) == ("module", mod, 2, 21)
+    d = encode(["uint256", "address", "address", "bytes", "uint256", "uint256", "string"],
+               [7, VOTER, mod, b"", 11, 21, "m"])
+    r = decode_log(_log(TOPIC["ProposalCreatedModule"], d))
+    assert r["variant"] == "module" and r["proposal_type"] is None and r["proposal_id"] == "7"
+
+
+def test_type_threshold_rule():
+    # type 1 needs 76%: 70% for -> defeated even with quorum; untyped proposal uses majority
+    decided = [("1", "Defeated"), ("2", "Succeeded"), ("3", "Succeeded")]
+    tallies = {"1": {"for": 70, "against": 30, "abstain": 0},
+               "2": {"for": 80, "against": 20, "abstain": 0},
+               "3": {"for": 51, "against": 49, "abstain": 0}}
+    qv = {p: {"quorum(proposalId)": 10} for p in tallies}
+    cm = "support=bravo&quorum=against,for,abstain&params=modules"
+    rule, qg, st = validate.find_outcome_rule("oz", cm, decided, qv, tallies, {"1": 7600, "2": 7600})
+    assert (rule, qg, st) == ("type_threshold_and_quorum", "quorum(proposalId)", "verified")
+    rule, qg, st = validate.find_outcome_rule("oz", cm, decided, qv, tallies)      # without types: no fit
+    assert st == "none"
+
+
+def test_split_resplits_after_supplement(tmp_path, monkeypatch):
+    from hn import hs, collect
+    monkeypatch.setattr(hs, "ROOT", tmp_path)
+    monkeypatch.setattr(collect, "ROOT", tmp_path)
+    _write_scan(tmp_path, "ethereum", [created(1)], {100: 1_600_000_000})
+    collect._split("ethereum", {GOV})
+    lines = lambda: gzip.open(tmp_path / "data/interim/ethereum" / GOV / "logs.jsonl.gz", "rt").read().splitlines()
+    assert len(lines()) == 1
+    ex = tmp_path / "data/raw/hypersync/ethereum/events_extra"
+    ex.mkdir()
+    lg = created(2); lg["topics"][0] = TOPIC["ProposalCreatedTyped"]
+    with gzip.open(ex / "part-000000000000-000000000301.jsonl.gz", "wt") as fh:
+        fh.write(json.dumps(lg) + "\n")
+    collect._split("ethereum", {GOV})
+    assert len(lines()) == 2

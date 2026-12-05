@@ -120,19 +120,36 @@ def _rules(fam: str, cm: str | None) -> list[tuple[str, tuple, bool]]:
     return [("majority_and_quorum", ("for",), True)]       # Bravo, Alpha, Nouns-style
 
 
-def _passes(t: dict, q: int, basis: tuple, majority) -> bool:
+def _approves(t: dict, thr: int | None) -> bool:
+    """Agora proposal types: forVotes*10000/(for+against) >= approvalThreshold (integer division).
+    Untyped proposals use simple majority."""
+    if thr is None:
+        return t["for"] > t["against"]
+    tot = t["for"] + t["against"]
+    return tot > 0 and (t["for"] * 10_000) // tot >= thr
+
+
+def _passes(t: dict, q: int, basis: tuple, majority, thr: int | None = None) -> bool:
     if majority is None:                                     # majority_only
         return t["for"] > t["against"]
     quorum_ok = sum(t[k] for k in basis) >= q
+    if majority == "type":
+        return quorum_ok and _approves(t, thr)
     return quorum_ok and (t["for"] > t["against"] if majority else True)
 
 
-def find_outcome_rule(fam, cm, decided, qvars, tallies):
+def find_outcome_rule(fam, cm, decided, qvars, tallies, thresholds=None):
     """First rule × quorum getter (in family order) that reproduces every decided outcome.
+    `thresholds` maps proposal id -> approval threshold (bps) for Agora-typed proposals; when any
+    is present, the majority rule is replaced by the per-type approval rule.
     Returns (rule_name, quorum_getter, status) with status 'verified', 'ambiguous' or 'none'."""
+    thresholds = thresholds or {}
     order = QUORUM_ORDER.get(fam, QUORUM_ORDER["unknown"])
+    rules = _rules(fam, cm)
+    if thresholds:
+        rules = [("type_threshold_and_quorum", b, "type") if m is True else (n, b, m) for n, b, m in rules]
     fits = []
-    for name, basis, maj in _rules(fam, cm):
+    for name, basis, maj in rules:
         for qg in order:
             ok = True
             for pid, st in decided:
@@ -140,7 +157,7 @@ def find_outcome_rule(fam, cm, decided, qvars, tallies):
                 if q is None and maj is not None:
                     ok = False
                     break
-                pred = _passes(tallies[pid], q or 0, basis, maj)
+                pred = _passes(tallies[pid], q or 0, basis, maj, thresholds.get(pid))
                 if pred != (st in PASSED_STATES):
                     ok = False
                     break
@@ -225,16 +242,34 @@ def run(cfg: dict) -> None:
                      for p in dpids}
             layout = detect_layout(dpids, words, sums)
             tally_source = f"struct_layout {layout}" if layout else None
-        votes_ok = (tally_source is not None and not dup_pids and n_unparsed == 0
-                    and _gaps(man["ranges"], man["start_block"], man["cutoff_block"]) == 0
+        coverage_ok = _gaps(man["ranges"], man["start_block"], man["cutoff_block"]) == 0
+        if man.get("extra_topics_needed"):           # Amendment 4 supplement must cover the same range
+            coverage_ok = coverage_ok and bool(man.get("extra_finished")) and _gaps(
+                man.get("extra_ranges") or [], man["start_block"], man["cutoff_block"]) == 0
+        votes_ok = (tally_source is not None and not dup_pids and n_unparsed == 0 and coverage_ok
                     and not any(other_support[p] for p in dpids))
 
         # Outcome verification (only meaningful when the tallies are verified).
         rule = qgetter = None
         outcome_status = "none"
-        if votes_ok:
-            qvars = {p: {k: int(x) for k, x in views[p].get("quorum_variants", {}).items()} for p in dpids}
-            rule, qgetter, outcome_status = find_outcome_rule(fam, cm, decided, qvars, {p: sums[p] for p in dpids})
+        # Module proposals (Agora approval / optimistic voting) have module-specific success rules:
+        # their votes count for concentration, but they are not used for outcome fitting or H2.
+        pinfo = {p["proposal_id"]: p for p in props}
+        std_decided = [(pid, st) for pid, st in decided if pinfo[pid].get("variant") != "module"]
+        n_module_decided = len(decided) - len(std_decided)
+        ptypes = man.get("proposal_types") or {}
+        thresholds = {}
+        for pid, _ in std_decided:
+            t = pinfo[pid].get("proposal_type")
+            if t is not None:
+                thresholds[pid] = (ptypes.get(str(t)) or {}).get("approval_bps")
+        type_cfg_missing = sum(1 for v in thresholds.values() if v is None)
+        if votes_ok and std_decided and not type_cfg_missing:
+            qvars = {p: {k: int(x) for k, x in views[p].get("quorum_variants", {}).items()} for p, _ in std_decided}
+            rule, qgetter, outcome_status = find_outcome_rule(
+                fam, cm, std_decided, qvars, {p: sums[p] for p, _ in std_decided}, thresholds)
+        elif votes_ok and type_cfg_missing:
+            outcome_status = "type_config_unreadable"
         outcome_ok = votes_ok and outcome_status == "verified"
 
         med_voters = float(pd.Series([len(voters_by_pid[p]) for p in dpids]).median()) if dpids else 0.0
@@ -250,6 +285,9 @@ def run(cfg: dict) -> None:
             pid = p["proposal_id"]
             vw = views[pid]
             prow.append({"chain": chain, "governor": gov, "proposal_id": pid, "state": vw.get("state"),
+                         "variant": p.get("variant"), "voting_module": p.get("voting_module"),
+                         "proposal_type": p.get("proposal_type"),
+                         "outcome_class": "module" if p.get("variant") == "module" else "standard",
                          "decided": vw.get("state") in DECIDED_STATES, "n_voters": len(voters_by_pid[pid]),
                          "logs_for": str(sums[pid]["for"]), "logs_against": str(sums[pid]["against"]),
                          "logs_abstain": str(sums[pid]["abstain"]),
@@ -257,7 +295,8 @@ def run(cfg: dict) -> None:
                          "created_block": p["block"], "created_ts": vw.get("created_block_ts"),
                          "duplicate_voters": pid in dup_pids})
         grow.append({"chain": chain, "governor": gov, "family": fam, "counting_mode": cm, "kind": kind,
-                     "n_proposals": len(props), "n_decided": len(dpids), "n_state_unreadable": n_state_unreadable,
+                     "n_proposals": len(props), "n_decided": len(dpids), "n_module_decided": n_module_decided,
+                     "coverage_ok": coverage_ok, "n_state_unreadable": n_state_unreadable,
                      "n_excluded_after_binding_exception": n_after_cut,
                      "median_voters_decided": med_voters, "duplicate_pairs": len(dup_pids),
                      "unparsed_logs": n_unparsed, "tally_source": tally_source, "votes_verified": votes_ok,

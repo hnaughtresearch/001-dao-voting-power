@@ -111,3 +111,25 @@ def quorum_variants(rpc: Rpc, gov: str, pid: int, snap: int | None, block) -> di
         if raw and len(raw) >= 32:
             out[name] = int.from_bytes(raw[:32], "big")
     return out
+
+
+def proposal_type_config(rpc: Rpc, gov: str, ptype: int, block="latest") -> dict | None:
+    """Agora: quorum and approvalThreshold (basis points) of a proposal type, from the governor's
+    proposal-types configurator. Returns None if the governor has no configurator."""
+    cfg_addr = None
+    for g in ("PROPOSAL_TYPES_CONFIGURATOR()", "proposalTypesConfigurator()"):
+        raw = _call(rpc, gov, selector(g), block=block)
+        if raw and len(raw) >= 32 and int.from_bytes(raw[:32], "big"):
+            cfg_addr, getter = "0x" + raw[12:32].hex(), g
+            break
+    if cfg_addr is None:
+        return None
+    raw = _call(rpc, cfg_addr, selector("proposalTypes(uint8)"), ["uint8"], [ptype], block)
+    if raw is None or len(raw) < 64:
+        return {"configurator": cfg_addr, "getter": getter, "quorum_bps": None, "approval_bps": None}
+    w = [int.from_bytes(raw[i:i + 32], "big") for i in range(0, min(len(raw), 128), 32)]
+    head = w[1:] if w[0] == 32 else w          # dynamic struct: first word is the tuple offset
+    q, a = head[0], head[1]
+    ok = q <= 10_000 and a <= 10_000
+    return {"configurator": cfg_addr, "getter": getter,
+            "quorum_bps": q if ok else None, "approval_bps": a if ok else None}
