@@ -1,0 +1,56 @@
+field,value,contracts
+identification_status,no_proposals_before_cutoff,984
+identification_status,pending_vp_source,481
+identification_status,pending_identification,297
+identification_status,mechanism_unrecognized,84
+identification_status,decoding_incomplete,18
+mechanism_family,unrecognized,1039
+mechanism_family,bravo_or_oz_undetermined,602
+mechanism_family,compound_alpha,116
+mechanism_family,bravo,41
+mechanism_family,oz,38
+mechanism_family,agora,20
+mechanism_family,bravo_fork_or_custom,8
+mechanism_class,unknown,1064
+mechanism_class,proposal_binary_assumed,793
+mechanism_class,proposal_with_modules,5
+mechanism_class,election,2
+mechanism_evidence,events,1777
+mechanism_evidence,v1_getter_read,87
+vp_source_status,not_attempted,1464
+vp_source_status,candidate_getter,290
+vp_source_status,unresolved,101
+vp_source_status,candidate_inferred,9
+v1_stage,frame,1464
+v1_stage,group_prefilter,258
+v1_stage,token,101
+v1_stage,included,26
+v1_stage,validate,15
+v1_exclusion_reason,"not in v1 frame summary (no proposal, vote or unparsed log counted by v1 select)",980
+v1_exclusion_reason,governor prefilter: <3 proposals or no votes (token never read),395
+v1_exclusion_reason,voting token unresolved (not grouped),101
+v1_exclusion_reason,"group failed: created<20, median_votes<10, span<365d",99
+v1_exclusion_reason,votes but no recognised ProposalCreated before cutoff (v1 nonstandard list),88
+v1_exclusion_reason,group failed: median_votes<10,55
+v1_exclusion_reason,"group failed: created<20, median_votes<10",40
+v1_exclusion_reason,v1 set A,25
+v1_exclusion_reason,"group failed: median_votes<10, span<365d",25
+v1_exclusion_reason,"group failed: executed<1, created<20, median_votes<10, span<365d",20
+v1_exclusion_reason,"group failed: created<20, span<365d",5
+v1_exclusion_reason,validate: DAO excluded,5
+v1_exclusion_reason,group failed: created<20,4
+v1_exclusion_reason,"group failed: executed<1, median_votes<10, span<365d",3
+v1_exclusion_reason,validate: election governor (no pass/fail outcome),2
+v1_exclusion_reason,validate: satellite: median voters 0 < 10,2
+v1_exclusion_reason,group failed: span<365d,2
+v1_exclusion_reason,validate: satellite: median voters 1 < 10,2
+v1_exclusion_reason,group failed: executed<1,2
+v1_exclusion_reason,validate: DAO unverified,1
+v1_exclusion_reason,"group failed: executed<1, median_votes<10",1
+v1_exclusion_reason,v1 set B,1
+v1_exclusion_reason,validate: satellite: median voters 7 < 10,1
+v1_exclusion_reason,"group failed: executed<1, created<20, median_votes<10",1
+v1_exclusion_reason,validate: satellite: median voters 9 < 10,1
+v1_exclusion_reason,validate: satellite: median voters 2 < 10,1
+v1_exclusion_reason,no proposals and no votes before cutoff,1
+v1_exclusion_reason,"group failed: executed<1, created<20",1

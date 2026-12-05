@@ -1,0 +1,24 @@
+{
+ "created_utc": "2026-12-05T15:52:58.992226+00:00",
+ "git_commit": "08ecb3276249d311168bb9a756c6189ca8e2d867",
+ "git_dirty_files": 8,
+ "n_files": 714,
+ "bytes": 583091220,
+ "manifest_sha256": "4d27d4d32077972e8c9b165feb06ce9df8c7ac64fce13ee621241acae646d515",
+ "snapshot_dir": "data/baselines/v1",
+ "snapshot_files": 151,
+ "raw_manifests": [
+  "data/raw/hypersync/arbitrum/manifest.json",
+  "data/raw/hypersync/arbitrum/manifest_extra.json",
+  "data/raw/hypersync/ethereum/manifest.json",
+  "data/raw/hypersync/ethereum/manifest_extra.json",
+  "data/raw/hypersync/optimism/manifest.json",
+  "data/raw/hypersync/optimism/manifest_extra.json"
+ ],
+ "votes_v1_set": {
+  "vote_events": 1661706,
+  "zero_weight_events": 246137,
+  "repeated_pairs": 846,
+  "repeated_events": 3116
+ }
+}

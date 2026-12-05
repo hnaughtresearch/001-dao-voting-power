@@ -36,6 +36,14 @@ py -m hn collect              # all DAOs passing the prefilters
 py -m hn validate             # validation gate, exact filters, Tier A / B, funnel
 ```
 
+### Methodology v2 (research_design_v2.md): offline stages
+
+```powershell
+py -m hn baseline             # S0: hash every file, copy derived outputs to data/baselines/v1, measure votes
+py -m hn baseline --verify    # S0 check: compares every file with the frozen manifest
+py -m hn registry             # S1: governor_registry of every contract in the frame (no filters, no network)
+```
+
 Every step is resumable: re-running continues where it stopped. `--chains ethereum` limits a step
 to one chain.
 

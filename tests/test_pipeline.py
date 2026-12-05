@@ -322,3 +322,58 @@ def test_split_resplits_after_supplement(tmp_path, monkeypatch):
         fh.write(json.dumps(lg) + "\n")
     collect._split("ethereum", {GOV})
     assert len(lines()) == 2
+
+
+# --- S0 / S1 -----------------------------------------------------------------------
+def test_registry_offline(tmp_path, monkeypatch):
+    import pandas as pd
+    from hn import hs, registry
+    monkeypatch.setattr(hs, "ROOT", tmp_path)
+    monkeypatch.setattr(registry, "ROOT", tmp_path)
+    monkeypatch.setattr(registry, "OUT", tmp_path / "results" / "registry")
+    other = "0x" + "77" * 20
+    v0 = vote(1, 1, 0, "0x" + "ee" * 20, 5, "0x13")           # zero weight
+    logs = [created(1), vote(1, 1, 30, VOTER, 1, "0x10"), vote(1, 1, 5, VOTER, 2, "0x11"), v0,
+            created(2), vote(2, 0, 7, VOTER, 3, "0x12")]
+    lone = vote(9, 1, 3, VOTER, 4, "0x14"); lone["address"] = other  # votes, no ProposalCreated
+    logs.append(lone)
+    _write_scan(tmp_path, "ethereum", logs, {100: 1_600_000_000})
+    P = tmp_path / "data" / "processed"; P.mkdir(parents=True)
+    pd.DataFrame([{"chain": "ethereum", "addr": GOV, "n_created_std": 2, "n_executed": 0, "n_canceled": 0,
+                   "n_votes": 5, "n_unparsed": 0, "median_votes_per_proposal": 2.0, "first_ts": 1.6e9,
+                   "last_ts": 1.6e9},
+                  {"chain": "ethereum", "addr": other, "n_created_std": 0, "n_executed": 0, "n_canceled": 0,
+                   "n_votes": 1, "n_unparsed": 0, "median_votes_per_proposal": 0.0, "first_ts": None,
+                   "last_ts": None}]).to_parquet(P / "frame_ethereum.parquet")
+    (P / "dao_candidates.json").write_text(json.dumps([{"dao_id": "ethereum:0x11", "chain": "ethereum",
+        "token": "0x11", "governors": [GOV], "families": ["bravo"], "n_created_std": 2, "n_executed": 0,
+        "first_ts": 1.6e9, "last_ts": 1.6e9, "median_votes_main": 2.0, "passes_prefilters": False}]))
+    cfg = {"cutoff_utc": "2026-11-01T00:00:00",
+           "filters": {"min_decided": 20, "min_median_voters": 10, "min_span_days": 365,
+                       "light_min_created_per_governor": 1}}
+    registry.run(cfg, ["ethereum"])
+    reg = pd.read_csv(tmp_path / "results" / "registry" / "governor_registry.csv").set_index("address")
+    g = reg.loc[GOV]
+    assert g.v2_n_zero_weight_votes == 1 and g.v2_n_repeated_voter_proposal_pairs == 1
+    assert g.v2_n_created_before_cutoff == 2 and g.v2_median_nonzero_voters_per_proposal == 1
+    assert g.v1_stage == "group_prefilter" and "executed<1" in g.v1_exclusion_reason
+    assert g.vp_source_status == "candidate_getter" and g.authority_status == "not_checked"
+    assert reg.loc[other].identification_status == "mechanism_unrecognized"
+    assert not reg.identification_status.str.contains("verified").any()
+
+
+def test_baseline_freeze_and_verify(tmp_path, monkeypatch, capsys):
+    from hn import baseline
+    monkeypatch.setattr(baseline, "ROOT", tmp_path)
+    monkeypatch.setattr(baseline, "OUT", tmp_path / "results" / "baseline_v1")
+    monkeypatch.setattr(baseline, "SNAP", tmp_path / "data" / "baselines" / "v1")
+    (tmp_path / "data" / "processed").mkdir(parents=True)
+    (tmp_path / "data" / "processed" / "x.csv").write_text("a\n1\n")
+    (tmp_path / "config.yaml").write_text("x: 1\n")
+    baseline.run()
+    assert (tmp_path / "data" / "baselines" / "v1" / "data" / "processed" / "x.csv").exists()
+    with pytest.raises(SystemExit):
+        baseline.run()                                   # never overwrite a frozen baseline
+    (tmp_path / "data" / "processed" / "x.csv").write_text("a\n2\n")
+    baseline.run(verify=True)
+    assert "changed 1" in capsys.readouterr().out

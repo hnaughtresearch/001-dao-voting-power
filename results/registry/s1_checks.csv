@@ -1,0 +1,17 @@
+check,value,expected,ok
+contracts in registry,1864,,
+contracts in v1 frame,884,,
+registry contracts not in v1 frame (only execute/cancel/queue events),980,,
+v1 frame contracts missing from registry,0,0.0,True
+"v1 nonstandard list (votes, no ProposalCreated)",88,,
+v1 contracts with 0 proposals before cutoff,89,,
+v2 contracts with 0 proposals before cutoff,1068,,
+v2 contracts with no ProposalCreated at all (any time),1064,,
+contracts where v2 created-before-cutoff != v1 n_created_std (expected for D1),14,,
+v1 groups failing only the median filter,36,,
+contracts with unparsed ProposalCreated (D1),18,,
+contracts with votes on unregistered proposal ids,63,,
+zero-weight vote events (all contracts),573148,,
+"repeated (voter, proposal) pairs (all contracts)",2887,,
+vote events with unexpected layout,1670,0.0,False
+contracts marked verified,0,0.0,True
